@@ -403,9 +403,24 @@
     return spans;
   }
 
-  function protectedSpans(text) {
+  function literalSpans(text) {
     const spans = quotedSpans(text);
-    for (const [kind, pattern] of facts) {
+    for (const [kind, pattern] of facts.slice(0, 2)) {
+      for (const match of text.matchAll(pattern)) {
+        spans.push({ kind, start: match.index, end: match.index + match[0].length });
+      }
+    }
+    for (const match of text.matchAll(facts.at(-1)[1])) {
+      if (/[./:@()]|::/u.test(match[0])) {
+        spans.push({ kind: 'code', start: match.index, end: match.index + match[0].length });
+      }
+    }
+    return spans;
+  }
+
+  function protectedSpans(text, extraSpans) {
+    const spans = [...literalSpans(text), ...extraSpans];
+    for (const [kind, pattern] of facts.slice(2)) {
       for (const match of text.matchAll(pattern)) {
         spans.push({ kind, start: match.index, end: match.index + match[0].length });
       }
@@ -423,7 +438,7 @@
     return combined;
   }
 
-  function shieldText(text) {
+  function shieldText(text, extraSpans = []) {
     const input = String(text ?? '');
     const markerRuns = input.match(/\uE000+/gu) ?? [];
     const longestMarkerRun = markerRuns.reduce((longest, value) => Math.max(longest, value.length), 0);
@@ -431,9 +446,9 @@
     const tokens = [];
     let masked = '';
     let cursor = 0;
-    for (const { start, end, kind } of protectedSpans(input)) {
+    for (const { start, end, kind } of protectedSpans(input, extraSpans)) {
       const marker = prefix + tokens.length + '\uE001';
-      tokens.push({ marker, value: input.slice(start, end), kind });
+      tokens.push({ marker, value: input.slice(start, end), kind, start, end });
       masked += input.slice(cursor, start) + marker;
       cursor = end;
     }
@@ -489,7 +504,7 @@
   }
 
   return {
-    shieldText, unshieldText, formalizeGuarded, simplifyFormal, escapePattern,
+    shieldText, unshieldText, formalizeGuarded, simplifyFormal, escapePattern, literalSpans, quotedSpans,
     GUARD_BEFORE, GUARD_AFTER, DOWNGRADE, vocabulary,
   };
 });

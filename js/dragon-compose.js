@@ -1,16 +1,18 @@
 (function (root, factory) {
   'use strict';
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./dragon-analyze'), require('./dragon-lexicon'), require('./dragon-domains'));
+    module.exports = factory(require('./dragon-analyze'), require('./dragon-lexicon'), require('./dragon-domains'),
+      require('./dragon-memes'));
   } else {
-    root.AstraDragonCompose = factory(root.AstraDragonAnalyze, root.AstraDragonLexicon, root.AstraDragonDomains);
+    root.AstraDragonCompose = factory(root.AstraDragonAnalyze, root.AstraDragonLexicon, root.AstraDragonDomains, root.AstraDragonMemes);
   }
-})(typeof window === 'object' ? window : globalThis, function (analyzer, lexicon, corpus) {
+})(typeof window === 'object' ? window : globalThis, function (analyzer, lexicon, corpus, memeEngine) {
   'use strict';
 
   const { analyze } = analyzer;
   const { shieldText, unshieldText, formalizeGuarded, simplifyFormal, escapePattern } = lexicon;
   const { domains, compactSubjects, expansions } = corpus;
+  const { findMemes, rewriteMemes, detoxMemes } = memeEngine;
 
   const openings = [
     ['纸面上能确认的是，', '目前能确认的是，', '现阶段能确认的是，', '眼下能确认的是，'],
@@ -192,11 +194,14 @@
     return officialese ? lead + verb + format(action) : (lead ? lead + '的想法是' : '想法是') + intent + format(action);
   }
 
-  function rewriteClause(analysis, whole, options) {
+  function rewriteClause(analysis, whole, options, matches) {
     const { surface } = analysis.syntax;
     if (!surface) return '';
     const officialese = options.officialese;
     const format = formalizeFor(analysis, options);
+    if (matches.length) {
+      return rewriteMemes(surface, { enabled: options.memeAcademic, transform: format, matches });
+    }
     for (const item of canonical) {
       if (item.when && !item.when(whole)) continue;
       if (item.input.test(surface)) return surface.replace(item.input, officialese ? item.formal : item.plain);
@@ -224,16 +229,28 @@
   }
 
   function rewriteCore(analysis, options = {}) {
-    const shield = shieldText(analysis.syntax.surface);
+    const { surface } = analysis.syntax;
+    const matches = findMemes(surface);
+    const shield = shieldText(surface, matches);
     if (!shield.text) return '';
+    const recipe = { officialese: options.officialese !== false, memeAcademic: options.memeAcademic !== false };
+    let sourceEnd = 0;
+    let matchIndex = 0;
     const rewritten = shield.text.split(stops).map((part, index, parts) => {
       if (index % 2) return repunctuate(part);
       const source = unshieldText(part, shield.tokens).trim();
       if (!source) return '';
       const explicitQuestion = /[？?]/u.test(parts[index + 1] ?? '')
         || index === parts.length - 1 && analysis.speechAct === 'question' && /[？?]$/u.test(analysis.syntax.terminal);
-      const clause = source === analysis.syntax.surface ? analysis : analyze(source + (explicitQuestion ? '？' : ''));
-      return rewriteClause(clause, analysis, { officialese: options.officialese !== false });
+      const start = surface.indexOf(source, sourceEnd);
+      sourceEnd = start + source.length;
+      const clauseMatches = [];
+      while (matchIndex < matches.length && matches[matchIndex].end <= sourceEnd) {
+        const match = matches[matchIndex++];
+        clauseMatches.push({ ...match, start: match.start - start, end: match.end - start });
+      }
+      const clause = source === surface ? analysis : analyze(source + (explicitQuestion ? '？' : ''));
+      return rewriteClause(clause, analysis, recipe, clauseMatches);
     }).join('');
     const punctuation = analysis.speechAct === 'question' ? '？'
       : /[！!]/u.test(analysis.syntax.terminal) ? '！' : '';
@@ -246,6 +263,7 @@
     if (enabled('timeCaveat') && !(analysis.hasTimeSignal
         || ['schedule_time', 'tech_code', 'weather_env'].includes(analysis.domain)
         || analysis.speechAct === 'action_plan')) skipped.push('timeCaveat');
+    if (enabled('memeAcademic') && !analysis.memes.length) skipped.push('memeAcademic');
     if (enabled('comfort') && analysis.polarity !== 'negative' && !analysis.hasEmotionDistress) skipped.push('comfort');
     return skipped;
   }
@@ -378,8 +396,11 @@
     const enabled = (key) => options.enabled(key) && !skippedSwitches.includes(key)
       && (key !== 'verification' || options.enabled('officialese'));
     const recipe = { ...options, enabled };
-    const tokens = shieldText(input).tokens;
-    const initial = rewriteCore(analysis, { officialese: enabled('officialese') });
+    const memeAcademic = enabled('memeAcademic');
+    const rewrittenSpans = memeAcademic && analysis.memes.length ? findMemes(input) : [];
+    const tokens = shieldText(input).tokens.filter(({ start, end }) =>
+      !rewrittenSpans.some((match) => match.start <= start && match.end >= end));
+    const initial = rewriteCore(analysis, { officialese: enabled('officialese'), memeAcademic });
     const sourceCore = tidy(analysis.syntax.surface || input);
     const core = factsPreserved(initial, tokens) ? initial : sourceCore;
     const first = ((hash(input) & 3) + options.seed) & 3;
@@ -568,7 +589,12 @@
     const input = String(text ?? '');
     const layers = new Set();
     const stripped = stripGenerated(input, layers);
-    const plain = stripped.generated ? restoreCore(stripped.text, layers) : stripLegacy(stripped.text, layers);
+    const plain = detoxMemes(stripped.text, {
+      transform(protectedText) {
+        if (protectedText !== stripped.text) layers.add('memeAcademic');
+        return stripped.generated ? restoreCore(protectedText, layers) : stripLegacy(protectedText, layers);
+      },
+    });
     const cleaned = layers.size || stripped.generated ? tidy(plain.replace(/^[\s，；。]+|[\s，；]+$/gu, '')) : input;
     const originalLength = Array.from(input).length;
     const cleanedLength = Array.from(cleaned).length;

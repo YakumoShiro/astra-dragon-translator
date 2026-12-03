@@ -8,6 +8,8 @@ const engine = require('../js/dragon-engine');
 const auditor = require('../js/dragon-auditor');
 const presets = require('../js/presets');
 const lexicon = require('../js/dragon-lexicon');
+const memes = require('../js/dragon-memes');
+const { domains: analyzerDomains } = require('../js/dragon-analyze');
 
 let passed = 0;
 let failed = 0;
@@ -63,8 +65,14 @@ test('真实改写原句，保住关键词和引文，关闭官腔也会改写',
 
 test('各档篇幅、段落和含龙量按预设递增', () => {
   for (const { text: input } of dragonPresets) {
-    const results = [1, 2, 3].map((density) => engine.humanToDragon(input, { density, smartGate: false }));
-    const counts = results.map((text) => Array.from(text).length);
+    const translated = [1, 2, 3].map((density) => engine.translateToDragon(input, { density, smartGate: false }));
+    const results = translated.map(({ text }) => text);
+    const counts = translated.map(({ text, analysis, rewrittenCore }, index) => {
+      if (!analysis.memes.length) return Array.from(text).length;
+      const originalCore = engine.translateToDragon(input, { density: index + 1, smartGate: false,
+        switches: { memeAcademic: false } }).rewrittenCore;
+      return Array.from(text).length - (Array.from(rewrittenCore).length - Array.from(originalCore).length);
+    });
     assert.ok(counts[0] >= 60 && counts[0] <= 140, counts.join(' / '));
     assert.ok(counts[1] >= 160 && counts[1] <= 300, counts.join(' / '));
     assert.ok(counts[2] >= 320 && counts[2] <= 560, counts.join(' / '));
@@ -75,7 +83,7 @@ test('各档篇幅、段落和含龙量按预设递增', () => {
   }
 });
 
-test('九个开关可分别启停，进度播报独立于正文', () => {
+test('十个开关可分别启停，进度播报独立于正文', () => {
   const signatures = {
     boundary: /能确认的是|还不能确定/u,
     nonEvent: /没有证据表明/u,
@@ -86,13 +94,15 @@ test('九个开关可分别启停，进度播报独立于正文', () => {
     officialese: /推进常规上班安排/u,
     comfort: /先缓一缓|听起来你/u,
     progress: /正在结合当前/u,
+    memeAcademic: /推理表现疑似阶段性退化/u,
   };
   const disabled = Object.fromEntries(engine.switches.map(({ id }) => [id, false]));
   assert.deepEqual(Object.keys(disabled), Object.keys(signatures));
   for (const density of [1, 2, 3]) {
-    const blank = engine.translateToDragon(work, { density, switches: disabled });
     for (const [id, signature] of Object.entries(signatures)) {
-      const single = engine.translateToDragon(work, { density, smartGate: false, switches: { ...disabled, [id]: true } });
+      const input = id === 'memeAcademic' ? '这模型今天降智了' : work;
+      const blank = engine.translateToDragon(input, { density, switches: disabled });
+      const single = engine.translateToDragon(input, { density, smartGate: false, switches: { ...disabled, [id]: true } });
       assert.doesNotMatch(blank.text, signature, id);
       if (id === 'progress') {
         assert.match(single.progress, signature);
@@ -101,7 +111,7 @@ test('九个开关可分别启停，进度播报独立于正文', () => {
       } else {
         assert.match(single.text, signature, id);
         assert.equal(single.progress, '');
-        const omitted = engine.translateToDragon(work, { density, switches: { [id]: false } });
+        const omitted = engine.translateToDragon(input, { density, switches: { [id]: false } });
         assert.doesNotMatch(omitted.text, signature, id);
       }
     }
@@ -196,7 +206,7 @@ test('四项补充诊断不计分，重叠高亮和 HTML 都安全', () => {
 });
 
 const scriptOrder = [
-  'assets-data.js', 'presets.js', 'dragon-analyze.js', 'dragon-lexicon.js', 'dragon-domains.js',
+  'assets-data.js', 'presets.js', 'dragon-lexicon.js', 'dragon-memes.js', 'dragon-analyze.js', 'dragon-domains.js',
   'dragon-compose.js', 'dragon-engine.js', 'dragon-auditor.js', 'share-card.js', 'app.js',
 ];
 const context = vm.createContext({ window: {} });
@@ -271,7 +281,7 @@ const freeInputs = [
   ['白纸贴在窗上了', 'generic', 'neutral', /白纸|窗/u],
 ];
 
-test('20 条未预设自由输入覆盖全部主题和三种极性', () => {
+test('20 条未预设自由输入覆盖原有主题和三种极性', () => {
   assert.equal(freeInputs.length, 20);
   assert.equal(new Set(freeInputs.map(([, domain]) => domain)).size, 13);
   for (const [input, domain, polarity, subject] of freeInputs) {
@@ -396,12 +406,14 @@ test('强制全甲的九个开关生效，正向和中性回应保持克制', ()
   }
 });
 
-test('13 域语料全部有三极性、九层变体和可解毒正文', () => {
+test('19 域语料全部有三极性、九层变体、进度播报和可解毒正文', () => {
+  assert.equal(Object.keys(engine.domains).length, 19);
+  assert.deepEqual(Object.keys(engine.domains).sort(), Object.keys(analyzerDomains).sort());
   for (const [id, profile] of Object.entries(engine.domains)) {
     assert.deepEqual(Object.keys(profile), ['positive', 'negative', 'neutral'], id);
     for (const sets of Object.values(profile)) {
       for (const key of ['boundary', 'nonEvent', 'phantomCorrect', 'untouched', 'timeCaveat',
-        'selfUndermine', 'comfort', 'officialeseClose', 'progress']) {
+        'selfUndermine', 'comfort', 'officialeseClose', 'verification', 'progress']) {
         assert.ok(new Set(sets[key]).size >= 2, id + '/' + key);
       }
     }
@@ -418,10 +430,11 @@ test('13 域语料全部有三极性、九层变体和可解毒正文', () => {
   }
 });
 
-test('五个核心模块分别支持 CommonJS 和浏览器全局', () => {
+test('六个核心模块分别支持 CommonJS 和浏览器全局', () => {
   const modules = {
     'dragon-analyze': ['AstraDragonAnalyze', 'analyze'],
     'dragon-lexicon': ['AstraDragonLexicon', 'shieldText'],
+    'dragon-memes': ['AstraDragonMemes', 'rewriteMemes'],
     'dragon-domains': ['AstraDragonDomains', 'domains'],
     'dragon-compose': ['AstraDragonCompose', 'rewriteCore'],
     'dragon-engine': ['AstraDragon', 'translateToDragon'],
@@ -432,6 +445,262 @@ test('五个核心模块分别支持 CommonJS 和浏览器全局', () => {
     assert.equal(typeof imported[member], typeof context.window[namespace][member], name);
   }
   assert.equal(context.window.AstraDragon.humanToDragon('这家奶茶真好喝'), engine.humanToDragon('这家奶茶真好喝'));
+});
+
+
+test('AI 圈热梗命中、消歧与实际改写', () => {
+  const cases = [
+    ['这模型今天降智了，上下文爆了还疯狂叠甲', ['降智', '上下文爆了', '叠甲'],
+      /推理表现疑似阶段性退化.*会话上下文已触及容量上限.*责任边界声明/u],
+    ['我在本地炼丹爆显存了，白嫖额度也429了', ['炼丹', '爆显存', '白嫖额度', '429'],
+      /超参数试配时超出.*显存容量.*免付费试用配额.*请求频率控制/u],
+    ['这模型输出有幻觉，上下文满了还OOM', ['幻觉', '上下文满了', 'OOM'],
+      /缺乏外部事实支撑.*会话上下文已触及容量上限.*显存容量/u],
+  ];
+  for (const [input, terms, signature] of cases) {
+    const translated = engine.translateToDragon(input);
+    assert.equal(translated.analysis.domain, 'ai_circle');
+    assert.equal(translated.analysis.polarity, 'negative');
+    assert.deepEqual(translated.analysis.memeTerms, terms);
+    assert.equal(translated.analysis.rationale.at(-1), '命中热梗：' + terms.join('、'));
+    assert.match(translated.rewrittenCore, signature);
+    assert.match(translated.text, signature);
+  }
+  assert.equal(memes.scanMemes('我用AI抽卡')[0].category, 'ai');
+  assert.equal(memes.scanMemes('用模型抽卡')[0].category, 'ai');
+  assert.equal(memes.scanMemes('我在游戏抽卡')[0].category, 'gaming_social');
+  assert.equal(engine.analyze('模型并没降智').polarity, 'positive');
+});
+
+test('B站热梗与常见大小写和谐音变体', () => {
+  for (const [input, terms, polarity, signature] of [
+    ['UP主又鸽了，下次一定一键三连', ['UP主', '鸽了', '下次一定', '一键三连'], 'negative',
+      /视频内容创作者又未按约兑现.*观看方已作出口头承诺，届时将批量执行点赞、投币与收藏/u],
+    ['前方高能，双厨狂喜，这波整活太生草了', ['前方高能', '双厨狂喜', '整活', '太生草了'], 'positive',
+      /观阅刺激强度.*交集反馈.*非常规娱乐创作的荒诞喜感/u],
+  ]) {
+    const translated = engine.translateToDragon(input);
+    assert.equal(translated.analysis.domain, 'bilibili_acg');
+    assert.deepEqual(translated.analysis.memeTerms, terms);
+    assert.equal(translated.analysis.polarity, polarity);
+    assert.match(translated.text, signature);
+    assert.equal(engine.dragonToHuman(translated.text), input + '。');
+  }
+  const variants = memes.scanMemes('uP主、AWSL、u1s1、爷青回、这河里吗、这期番剧还是生肉');
+  assert.deepEqual(variants.map(({ term }) => term), ['UP主', 'awsl', '有一说一', '爷青回', '这合理吗', '生肉']);
+  assert.ok(variants.every(({ category }) => category === 'bilibili'));
+  for (const input of ['双厨狂喜', '爷青回', '真香']) assert.equal(engine.analyze(input).polarity, 'positive');
+});
+
+test('全网、职场、游戏、理财热梗参与主题和极性', () => {
+  for (const [input, domain, polarity, terms, signature] of [
+    ['家人们谁懂啊，今天班味太重了', 'work_attendance', 'negative',
+      ['家人们谁懂啊', '班味'], /征集能理解当下体验的同类样本.*工位化疲惫/u],
+    ['已老实，求放过', 'internet_meme', 'negative',
+      ['已老实', '求放过'], /阶段性服软与低姿态配合.*终止针对本人的本轮压力/u],
+    ['被这游戏硬控了三小时，还吃满大保底', 'gaming_esports', 'negative',
+      ['硬控', '吃满大保底'], /持续牵制了三小时.*最高兜底阈值/u],
+    ['这把稳了，直接开香槟', 'gaming_esports', 'positive',
+      ['这把稳了', '开香槟'], /较高的胜利预期.*胜利庆祝程序/u],
+    ['大A又绿了，套牢割肉吃土中', 'finance_invest', 'negative',
+      ['大A', '绿了', '套牢', '割肉', '吃土中'], /人民币普通股市场.*阶段性负收益.*止损卖出/u],
+  ]) {
+    const translated = engine.translateToDragon(input);
+    assert.equal(translated.analysis.domain, domain, input);
+    assert.equal(translated.analysis.polarity, polarity, input);
+    assert.deepEqual(translated.analysis.memeTerms, terms);
+    assert.match(translated.text, signature);
+    assert.equal(engine.dragonToHuman(translated.text), input + '。');
+  }
+  for (const input of ['我刚买了一杯电子榨菜配午饭', 'V我50看看实力', '威我50看看实力']) {
+    const translated = engine.translateToDragon(input);
+    assert.equal(translated.analysis.polarity, 'neutral', input);
+    assert.ok(translated.skippedSwitches.includes('comfort'));
+    assert.ok(translated.analysis.memes.length > 0);
+    assert.doesNotMatch(translated.text, /难受|心烦|振作|委屈/u);
+  }
+  assert.equal(engine.analyze('这模型，上下文爆了，上下文爆了').memeTerms.length, 1);
+});
+
+test('短词守卫、引文、URL、文件名、错误码和实体数值反误伤', () => {
+  const literalInputs = [
+    '我去寄快递', '查一下字典', '今天买了猪肝', '门口的草长高了', '公园里好多鸽子',
+    '绿色蔬菜很新鲜', '画框挂歪了', '楼下的刀子很锋利', '我寄了一个包裹', '水逆流了',
+    '晚餐买了生肉和熟肉', '月光照在窗前', '别着急了', '熟练掌握抽象艺术的基本概念',
+    '优化代码性能', '今天存了429元，正好有额度', '读取 /var/log/OOM.log',
+    '文件在 C:\\logs\\OOM.txt，链接 https://example.test/yyds',
+    '他写了《AI抽卡》并引用“前方高能，『双厨狂喜』”',
+    '他引用 \'已老实\'、"求放过"、「V我50」和 ' + String.fromCharCode(96) + 'OOM' + String.fromCharCode(96),
+  ];
+  for (const input of literalInputs) {
+    assert.deepEqual(memes.scanMemes(input), [], input);
+    assert.equal(memes.rewriteMemes(input), input, input);
+    assert.deepEqual(engine.analyze(input).memeTerms, [], input);
+    assert.ok(engine.translateToDragon(input).skippedSwitches.includes('memeAcademic'), input);
+  }
+  assert.deepEqual(memes.scanMemes('寄典肝草鸽绿歪刀麻急绷水卷饼'), []);
+  assert.deepEqual(memes.scanMemes('这局寄了，抽卡又歪了，基金又绿了').map(({ raw }) => raw),
+    ['这局寄了', '抽卡', '歪了', '绿了']);
+  assert.deepEqual(memes.scanMemes('myyyds AWSL2 内存OOMCode 任务编号429').map(({ term }) => term), []);
+  const { rewrittenCore } = engine.translateToDragon('查 C:\\logs\\OOM.txt 上的429元账单，模型回复又OOM了');
+  assert.match(rewrittenCore, /C:\\logs\\OOM\.txt.*429元.*超出当前设备可分配的显存容量/u);
+});
+
+test('热梗配方与官腔各自独立、跨标点保护、正反向解毒', () => {
+  const input = '今天模型降智了，引用“求放过”，请求又429了，给了2份样本';
+  for (const officialese of [false, true]) {
+    for (const memeAcademic of [false, true]) {
+      const result = engine.translateToDragon(input, { switches: { officialese, memeAcademic } });
+      assert.match(result.rewrittenCore, /引用“求放过”.*2份/u);
+      assert.equal(result.rewrittenCore.includes('降智'), !memeAcademic);
+      assert.equal(result.rewrittenCore.includes('429'), !memeAcademic);
+      assert.equal(result.rewrittenCore.includes('今日'), officialese);
+      const detox = engine.detoxDragon(result.progress + '\n' + result.text);
+      assert.match(detox.text, /今天模型降智了.*引用“求放过”.*(?:429|限流).*2份样本/u);
+      assert.ok(detox.compressionRate > 0.6);
+    }
+  }
+  const academic = memes.rewriteMemes('模型上下文满了，哀叹“AI味太重”');
+  assert.match(academic, /会话上下文已触及容量上限.*“AI味太重”/u);
+  assert.equal(memes.detoxMemes(academic), '模型上下文爆了，哀叹“AI味太重”');
+  assert.equal(memes.rewriteMemes(academic), academic);
+  assert.equal(engine.dragonToHuman(memes.rewriteMemes('这模型降智了，超出原因待查')), '这模型降智了，超出原因待查');
+  const punctuation = engine.translateToDragon('听君一席话，如听一席话');
+  assert.match(punctuation.rewrittenCore, /可用信息量未见增长/u);
+  assert.equal(engine.dragonToHuman(punctuation.text), '听君一席话如听一席话。');
+  const ordinary = '这家奶茶真好喝';
+  const switchedOff = engine.translateToDragon(ordinary, { switches: { memeAcademic: false } });
+  const automatic = engine.translateToDragon(ordinary);
+  assert.ok(automatic.skippedSwitches.includes('memeAcademic'));
+  assert.equal(automatic.text, switchedOff.text);
+  assert.equal(engine.translateToDragon(ordinary, { smartGate: false }).rewrittenCore, automatic.rewrittenCore);
+});
+
+test('新增六域的三极性与三个浓度均可生成、解毒并保持主题', () => {
+  const coverage = {
+    internet_meme: ['yyds', '破防', '尊嘟假嘟'],
+    bilibili_acg: ['双厨狂喜', 'UP主又鸽了', '给番剧发弹幕'],
+    ai_circle: ['开源即巅峰', '模型降智了', '设置大语言模型的采样温度'],
+    gaming_esports: ['这把稳了', '打排位又连跪', '晚上组队开黑'],
+    finance_invest: ['股票回本了', '持仓套牢了', '本周做了基金定投'],
+    life_vibe: ['转发锦鲤接好运', '水逆了好倒霉', '周末打算去Citywalk'],
+  };
+  for (const [domain, inputs] of Object.entries(coverage)) {
+    for (const [index, input] of inputs.entries()) {
+      for (const density of [1, 2, 3]) {
+        for (const seed of [0, 1, 2, 3]) {
+          const result = engine.translateToDragon(input, { density, seed, smartGate: false });
+          const { analysis, text, progress, rewrittenCore } = result;
+          assert.equal(analysis.domain, domain, input);
+          assert.equal(analysis.polarity, ['positive', 'negative', 'neutral'][index], input);
+          assert.ok(text.includes(rewrittenCore), input);
+          assert.match(progress, /^正在结合/u, input);
+          for (const { academic } of analysis.memes) assert.ok(rewrittenCore.includes(academic), input);
+          const detox = engine.detoxDragon(progress + '\n' + text);
+          assert.equal(detox.strippedLayers, analysis.memes.length ? 10 : 9, input);
+          assert.ok(detox.compressionRate > 0.65, input);
+          assert.doesNotMatch(detox.text, /没有证据表明|正在结合|把握很低|暂估/u, input);
+        }
+      }
+    }
+  }
+});
+
+test('离线词库数量、字段结构、英语边界和同源回译', () => {
+  const entries = memes.entries;
+  assert.ok(entries.length >= 220);
+  assert.equal(new Set(entries.map(({ term }) => term)).size, entries.length);
+  assert.equal(new Set(entries.map(({ academic }) => academic)).size, entries.length);
+  assert.deepEqual([...new Set(entries.map(({ category }) => category))].sort(),
+    ['ai', 'bilibili', 'gaming_social', 'internet', 'workplace']);
+  for (const { term, polarity, academic, plain } of entries) {
+    assert.ok(term.length > 1 && academic.length > 0 && plain.length > 1, term);
+    assert.ok(['positive', 'negative', 'neutral'].includes(polarity), term);
+    assert.equal(memes.detoxMemes(academic), plain, term);
+    assert.equal(memes.detoxMemes('“' + academic + '”'), '“' + academic + '”', term);
+  }
+  const triggers = new Set(Object.values(analyzerDomains).flatMap(({ keywords }) => keywords.split(' ').filter(Boolean)));
+  assert.ok(triggers.size >= 900, String(triggers.size));
+  const actual = memes.scanMemes('v我50、威我50、V我50、yyds、pua、oom、up主、Vibe Coding');
+  assert.deepEqual(actual.map(({ term }) => term), ['v我50', 'v我50', 'v我50', 'yyds', 'PUA', '爆显存', 'UP主', '氛围编程']);
+  const browserMemes = context.window.AstraDragonMemes;
+  assert.equal(browserMemes.entries.length, entries.length);
+  const input = '这模型降智了，上下文满了，' + String.fromCharCode(96) + 'OOM' + String.fromCharCode(96);
+  assert.equal(JSON.stringify(browserMemes.scanMemes(input)), JSON.stringify(memes.scanMemes(input)));
+  assert.equal(context.window.AstraDragon.humanToDragon(input), engine.humanToDragon(input));
+});
+
+test('2024–2026 B站与抖音热梗的领域、极性、翻译和回译', () => {
+  const cases = [
+    ['康神开播了', ['康神开播了'], 'bilibili_acg', 'neutral', '康神开播了。'],
+    ['kskbl', ['康神开播了'], 'bilibili_acg', 'neutral', '康神开播了。'],
+    ['WKZKBL', ['我靠真开播了'], 'bilibili_acg', 'positive', '我靠真开播了。'],
+    ['我要验牌', ['我要验牌'], 'internet_meme', 'neutral', '我要验牌。'],
+    ['如何呢，又能怎', ['如何呢又能怎'], 'internet_meme', 'neutral', '如何呢，又能怎。'],
+    ['丝瓜汤', ['丝瓜汤'], 'internet_meme', 'negative', '丝瓜汤。'],
+    ['红温', ['红温'], 'gaming_esports', 'negative', '红温。'],
+    ['俺不中嘞', ['俺不中嘞'], 'internet_meme', 'negative', '俺不中嘞。'],
+    ['爱你老己', ['爱你老己'], 'life_vibe', 'positive', '爱你老己。'],
+    ['不烧心', ['不烧心'], 'life_vibe', 'positive', '不烧心。'],
+    ['夯爆了', ['夯爆了'], 'internet_meme', 'positive', '夯爆了。'],
+    ['活人感', ['活人感'], 'internet_meme', 'positive', '活人感。'],
+    ['爱你老己，这班上得不烧心', ['爱你老己', '不烧心'], 'work_attendance', 'positive', '爱你老己，这班上得不烧心。'],
+    ['俺不中嘞，红温了', ['俺不中嘞', '红温'], 'gaming_esports', 'negative', '俺不中嘞，红温。'],
+    ['哈基米曼波', ['哈基米', '曼波'], 'bilibili_acg', 'positive', '哈基米曼波。'],
+    ['我要验牌，这瓜保熟吗', ['我要验牌', '这瓜保熟吗'], 'bilibili_acg', 'neutral', '我要验牌，这瓜保熟吗？'],
+  ];
+  for (const [input, terms, domain, polarity, plain] of cases) {
+    const { analysis, rewrittenCore, text } = engine.translateToDragon(input);
+    assert.deepEqual(analysis.memes.map(({ term }) => term), terms, input);
+    assert.equal(analysis.domain, domain, input);
+    assert.equal(analysis.polarity, polarity, input);
+    assert.notEqual(rewrittenCore, input, input);
+    assert.equal(engine.dragonToHuman(text), plain, input);
+  }
+
+  assert.ok(dragonPresets.some(({ text }) => text === '康神开播了，kskbl'));
+  assert.ok(dragonPresets.some(({ text }) => text === '如何呢，又能怎，爱你老己'));
+});
+
+test('新增热梗的全表冲突检查、边界守卫和重叠匹配', () => {
+  const originalAliases = new Set(memes.entries.slice(0, 305)
+    .flatMap(({ term, variants }) => [term, ...variants].map((name) => name.toLowerCase())));
+  const additions = memes.entries.slice(305);
+  assert.ok(additions.length >= 70);
+  for (const { term, variants, academic, plain } of additions) {
+    assert.equal(memes.rewriteMemes(term), academic, term);
+    assert.equal(memes.detoxMemes(academic), plain, term);
+    for (const name of [term, ...variants]) {
+      const folded = name.toLowerCase();
+      assert.ok(!originalAliases.has(folded), name);
+      originalAliases.add(folded);
+    }
+  }
+
+  const ascii = 'KSKBL、wKzKbL、MPWZBYQSL、ZDjD、LOOK IN MY EYES';
+  assert.deepEqual(memes.scanMemes(ascii).map(({ term }) => term),
+    ['康神开播了', '我靠真开播了', '我没胖我真比以前瘦了', 'zdjd', '回答我']);
+  const overlap = '尊嘟假嘟、尊嘟、假嘟、回！答！我！、直播查房、直接红温、老吴我要鱼、喊老吴、弹幕课代表、老艺术家手搓';
+  assert.deepEqual(memes.scanMemes(overlap).map(({ raw }) => raw),
+    ['尊嘟假嘟', '尊嘟', '假嘟', '回！答！我！', '直播查房', '直接红温', '老吴我要鱼', '喊老吴', '课代表', '老艺术家手搓']);
+  assert.deepEqual(memes.scanMemes('致敬').map(({ term }) => term), ['致敬']);
+
+  for (const input of [
+    'xKSKBL kskbl2 _wkzkbl zdjd_test aMPWZBYQSL xLOOK IN MY EYES look in my eyes2',
+    '“KSKBL” https://example.com/kskbl ./kskbl.log',
+    '向英雄致敬', '老吴今天没来', '老吴说要去查资料', '老吴来过',
+    '医生查房', '显卡直接红温', '排骨丝瓜汤做法', '数学课代表收作业',
+    '饭后真不烧心', '医生确诊为流感', '你觉得方案如何呢', '我又能怎么办',
+  ]) {
+    assert.deepEqual(engine.analyze(input).memes, [], input);
+    assert.equal(memes.rewriteMemes(input), input, input);
+  }
+  for (const input of ['向英雄致敬', '老吴今天没来']) {
+    const result = engine.translateToDragon(input);
+    assert.equal(result.rewrittenCore,
+      engine.translateToDragon(input, { switches: { memeAcademic: false } }).rewrittenCore, input);
+    assert.equal(engine.dragonToHuman(result.text), input + '。', input);
+  }
 });
 
 console.log('\n' + passed + ' 组测试通过，' + failed + ' 组失败。');

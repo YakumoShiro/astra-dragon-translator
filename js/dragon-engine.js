@@ -39,6 +39,7 @@
     { id: 'officialese', label: '官腔与造词' },
     { id: 'comfort', label: '安慰模板' },
     { id: 'progress', label: '进度播报' },
+    { id: 'memeAcademic', label: '热梗学术化' },
   ];
 
   // Maintain the old facade keys for the cases that already had a named intent.

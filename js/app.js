@@ -213,14 +213,16 @@
 
   function showAnalysis(rationale = [], skipped = []) {
     const labels = Array.isArray(skipped) ? skipped.map((id) => switchLabels.get(id)).filter(Boolean) : [];
-    const lines = {
-      'analysis-meta': Array.isArray(rationale) ? rationale.join(' · ') : '',
-      'skipped-meta': labels.length ? '已按语境自动跳过：' + labels.join('、') : '',
-    };
-    for (const [id, value] of Object.entries(lines)) {
-      $(id).textContent = value;
-      $(id).hidden = !value;
-    }
+    const analysisMeta = $('analysis-meta');
+    const details = Array.isArray(rationale) ? rationale.filter((line) => typeof line === 'string') : [];
+    const memeLine = details.find((line) => line.startsWith('命中热梗：'));
+    analysisMeta.textContent = details.filter((line) => line !== memeLine).join(' · ');
+    if (memeLine) analysisMeta.append(document.createElement('br'), memeLine);
+    analysisMeta.hidden = !details.length;
+
+    const skippedMeta = $('skipped-meta');
+    skippedMeta.textContent = labels.length ? '已按语境自动跳过：' + labels.join('、') : '';
+    skippedMeta.hidden = !labels.length;
   }
 
   function showLengthStats(text) {
@@ -318,11 +320,11 @@
   }
 
   function restore(entry) {
-    tabState[entry.mode].input = entry.input;
-    tabState[entry.mode].current = null;
-    const previous = entry.options;
-    tabState[entry.mode].seed = Number.isSafeInteger(previous?.seed) ? previous.seed : 0;
     selectMode(entry.mode);
+    source.value = entry.input;
+    updateCount();
+    const previous = entry.options;
+    seed = Number.isSafeInteger(previous?.seed) ? previous.seed : 0;
     if (entry.mode === 'dragon') {
       const density = [1, 2, 3].includes(previous?.density) ? previous.density : 2;
       document.querySelector('input[name="density"][value="' + density + '"]').checked = true;
@@ -330,6 +332,7 @@
       if (typeof previous?.smartGate === 'boolean') gateControl.checked = previous.smartGate;
     }
     showResult({ ...entry, options: getOptions() });
+    saveTabState();
     $('history-dialog').close();
   }
 
