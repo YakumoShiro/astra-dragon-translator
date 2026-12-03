@@ -406,15 +406,19 @@ test('强制全甲的九个开关生效，正向和中性回应保持克制', ()
   }
 });
 
-test('19 域语料全部有三极性、九层变体、进度播报和可解毒正文', () => {
-  assert.equal(Object.keys(engine.domains).length, 19);
+test('22 域语料全部有三极性、九层变体、进度播报和可解毒正文', () => {
+  assert.equal(Object.keys(engine.domains).length, 22);
+  assert.ok(Object.hasOwn(engine.domains, 'generic'));
   assert.deepEqual(Object.keys(engine.domains).sort(), Object.keys(analyzerDomains).sort());
   for (const [id, profile] of Object.entries(engine.domains)) {
     assert.deepEqual(Object.keys(profile), ['positive', 'negative', 'neutral'], id);
-    for (const sets of Object.values(profile)) {
-      for (const key of ['boundary', 'nonEvent', 'phantomCorrect', 'untouched', 'timeCaveat',
-        'selfUndermine', 'comfort', 'officialeseClose', 'verification', 'progress']) {
-        assert.ok(new Set(sets[key]).size >= 2, id + '/' + key);
+    const layers = ['boundary', 'nonEvent', 'phantomCorrect', 'untouched', 'timeCaveat',
+      'selfUndermine', 'comfort', 'officialeseClose', 'progress'];
+    for (const [polarity, sets] of Object.entries(profile)) {
+      assert.deepEqual(Object.keys(sets).sort(), [...layers, 'verification'].sort(), id + '/' + polarity);
+      for (const key of [...layers, 'verification']) {
+        assert.ok(new Set(sets[key]).size >= 2, id + '/' + polarity + '/' + key);
+        assert.ok(sets[key].every((line) => typeof line === 'string' && line.trim()), id + '/' + polarity + '/' + key);
       }
     }
   }
@@ -576,10 +580,13 @@ test('热梗配方与官腔各自独立、跨标点保护、正反向解毒', ()
   assert.equal(engine.translateToDragon(ordinary, { smartGate: false }).rewrittenCore, automatic.rewrittenCore);
 });
 
-test('新增六域的三极性与三个浓度均可生成、解毒并保持主题', () => {
+test('九个扩展域的三极性与三个浓度均可生成、解毒并保持主题', () => {
   const coverage = {
-    internet_meme: ['yyds', '破防', '尊嘟假嘟'],
+    internet_meme: ['yyds', '破防', '互联网热梗'],
     bilibili_acg: ['双厨狂喜', 'UP主又鸽了', '给番剧发弹幕'],
+    livestream_drama: ['WKZKBL', '直播翻车', '康神开播了'],
+    truth_probe: ['证据链很靠谱', '塌房', '尊嘟假嘟'],
+    mindset_chill: ['爱你老己', '内耗', '如何呢，又能怎'],
     ai_circle: ['开源即巅峰', '模型降智了', '设置大语言模型的采样温度'],
     gaming_esports: ['这把稳了', '打排位又连跪', '晚上组队开黑'],
     finance_invest: ['股票回本了', '持仓套牢了', '本周做了基金定投'],
@@ -608,7 +615,7 @@ test('新增六域的三极性与三个浓度均可生成、解毒并保持主�
 
 test('离线词库数量、字段结构、英语边界和同源回译', () => {
   const entries = memes.entries;
-  assert.ok(entries.length >= 220);
+  assert.ok(entries.length >= 375);
   assert.equal(new Set(entries.map(({ term }) => term)).size, entries.length);
   assert.equal(new Set(entries.map(({ academic }) => academic)).size, entries.length);
   assert.deepEqual([...new Set(entries.map(({ category }) => category))].sort(),
@@ -632,22 +639,22 @@ test('离线词库数量、字段结构、英语边界和同源回译', () => {
 
 test('2024–2026 B站与抖音热梗的领域、极性、翻译和回译', () => {
   const cases = [
-    ['康神开播了', ['康神开播了'], 'bilibili_acg', 'neutral', '康神开播了。'],
-    ['kskbl', ['康神开播了'], 'bilibili_acg', 'neutral', '康神开播了。'],
-    ['WKZKBL', ['我靠真开播了'], 'bilibili_acg', 'positive', '我靠真开播了。'],
-    ['我要验牌', ['我要验牌'], 'internet_meme', 'neutral', '我要验牌。'],
-    ['如何呢，又能怎', ['如何呢又能怎'], 'internet_meme', 'neutral', '如何呢，又能怎。'],
+    ['康神开播了', ['康神开播了'], 'livestream_drama', 'neutral', '康神开播了。'],
+    ['kskbl', ['康神开播了'], 'livestream_drama', 'neutral', '康神开播了。'],
+    ['WKZKBL', ['我靠真开播了'], 'livestream_drama', 'positive', '我靠真开播了。'],
+    ['我要验牌', ['我要验牌'], 'truth_probe', 'neutral', '我要验牌。'],
+    ['如何呢，又能怎', ['如何呢又能怎'], 'mindset_chill', 'neutral', '如何呢，又能怎。'],
     ['丝瓜汤', ['丝瓜汤'], 'internet_meme', 'negative', '丝瓜汤。'],
     ['红温', ['红温'], 'gaming_esports', 'negative', '红温。'],
     ['俺不中嘞', ['俺不中嘞'], 'internet_meme', 'negative', '俺不中嘞。'],
-    ['爱你老己', ['爱你老己'], 'life_vibe', 'positive', '爱你老己。'],
-    ['不烧心', ['不烧心'], 'life_vibe', 'positive', '不烧心。'],
+    ['爱你老己', ['爱你老己'], 'mindset_chill', 'positive', '爱你老己。'],
+    ['不烧心', ['不烧心'], 'mindset_chill', 'positive', '不烧心。'],
     ['夯爆了', ['夯爆了'], 'internet_meme', 'positive', '夯爆了。'],
-    ['活人感', ['活人感'], 'internet_meme', 'positive', '活人感。'],
+    ['活人感', ['活人感'], 'mindset_chill', 'positive', '活人感。'],
     ['爱你老己，这班上得不烧心', ['爱你老己', '不烧心'], 'work_attendance', 'positive', '爱你老己，这班上得不烧心。'],
     ['俺不中嘞，红温了', ['俺不中嘞', '红温'], 'gaming_esports', 'negative', '俺不中嘞，红温。'],
     ['哈基米曼波', ['哈基米', '曼波'], 'bilibili_acg', 'positive', '哈基米曼波。'],
-    ['我要验牌，这瓜保熟吗', ['我要验牌', '这瓜保熟吗'], 'bilibili_acg', 'neutral', '我要验牌，这瓜保熟吗？'],
+    ['我要验牌，这瓜保熟吗', ['我要验牌', '这瓜保熟吗'], 'truth_probe', 'neutral', '我要验牌，这瓜保熟吗？'],
   ];
   for (const [input, terms, domain, polarity, plain] of cases) {
     const { analysis, rewrittenCore, text } = engine.translateToDragon(input);
@@ -660,6 +667,73 @@ test('2024–2026 B站与抖音热梗的领域、极性、翻译和回译', () =
 
   assert.ok(dragonPresets.some(({ text }) => text === '康神开播了，kskbl'));
   assert.ok(dragonPresets.some(({ text }) => text === '如何呢，又能怎，爱你老己'));
+});
+
+test('细化子域反串台，覆盖标准智能门控和全部档位、seed', () => {
+  const banned = {
+    livestream_drama: /投币|收藏夹|追番|三连|空降时间戳/u,
+    truth_probe: /投币|收藏夹|追番|三连|锦鲤|打卡|星盘/u,
+    mindset_chill: /锦鲤|星盘|打卡照片|行程|相册|投币|追番/u,
+    life_vibe: /转发锦鲤|星盘|打卡照片|相册/u,
+  };
+  const cases = {
+    livestream_drama: ['康神开播了', 'kskbl', '康神开播了，zdjd，wkzkbl',
+      '我没胖，我真比以前瘦了', '直播翻车，串子又来了', '弹幕起哄查房'],
+    truth_probe: ['我要验牌，这瓜保熟吗', '尊嘟假嘟', 'zdjd', '蹲个瓜',
+      '刚吃瓜就反转了，原帖还在', '塌房了，先等实锤'],
+    mindset_chill: ['如何呢，又能怎，爱你老己', '不烧心，做个卡皮巴拉', '内耗，真没招了',
+      '松弛感，电子布洛芬', '狼想开了就是狗'],
+    life_vibe: ['我有点社死', '我是i人', '周末去景点打卡', '大展宏图，来财'],
+    bilibili_acg: ['UP主又鸽了，下次一定一键三连', '前方高能，双厨狂喜，这波整活太生草了'],
+  };
+  for (const [domain, inputs] of Object.entries(cases)) {
+    for (const input of inputs) {
+      const standard = engine.translateToDragon(input, { density: 2, seed: 0, smartGate: true });
+      assert.equal(standard.analysis.domain, domain, input);
+      assert.ok(standard.progress, input);
+      if (banned[domain]) assert.doesNotMatch(standard.progress + '\n' + standard.text, banned[domain], input);
+      for (const density of [1, 2, 3]) for (const seed of [0, 1, 2, 3]) {
+        const { analysis, text, progress } = engine.translateToDragon(input, { density, seed, smartGate: false });
+        assert.equal(analysis.domain, domain, input);
+        assert.ok(progress, input);
+        if (banned[domain]) assert.doesNotMatch(progress + '\n' + text, banned[domain], input);
+      }
+    }
+  }
+  for (const input of ['康神开播了', 'kskbl']) {
+    const { rewrittenCore } = engine.translateToDragon(input, { density: 2, smartGate: true });
+    assert.match(rewrittenCore, /无畏契约选手康康（ZmjjKK）.*开播播报.*(?:起哄查房|整活刷屏).*实际开播状态有待核实/u);
+    assert.doesNotMatch(rewrittenCore, /已接通直播信号|已开启本场直播/u);
+  }
+  const confirmed = engine.translateToDragon('wkzkbl').rewrittenCore;
+  assert.match(confirmed, /经围观复核.*确实已开启本场直播/u);
+
+  for (const domain of ['livestream_drama', 'truth_probe', 'mindset_chill', 'life_vibe']) {
+    for (const [polarity, sets] of Object.entries(engine.domains[domain])) {
+      for (const [key, lines] of Object.entries(sets)) {
+        for (const line of lines) assert.doesNotMatch(line, banned[domain], [domain, polarity, key].join('/'));
+      }
+    }
+  }
+});
+
+test('短触发词按字面语境消歧，旧版开播译文仍可回译', () => {
+  for (const [input, domain] of [
+    ['上班打卡', 'work_attendance'], ['去园区打卡', 'life_vibe'], ['开播', 'livestream_drama'],
+    ['直播间', 'livestream_drama'], ['切片', 'livestream_drama'], ['刷到一段切片', 'livestream_drama'], ['瓜', 'truth_probe'],
+    ['今晚短剧就开播了', 'media_ai'], ['弹幕里有人起哄', 'bilibili_acg'],
+  ]) assert.equal(engine.analyze(input).domain, domain, input);
+  for (const input of ['医生查房', '把西瓜切片', '把瓜放在冰箱里', '饭后真不烧心', '电影结局反转了',
+    '电机方向反转', '看了病理切片', 'https://example.test/开播', '查阅“反内耗”']) {
+    assert.ok(!['livestream_drama', 'truth_probe', 'mindset_chill'].includes(engine.analyze(input).domain), input);
+  }
+  const oldOutput = '纸面上能确认的是，无畏契约主播康康已接通直播信号并进入可实时围观状态。'
+    + '边界说明，弹幕可以标明关键片段，整期内容仍需要按时间戳查看。';
+  assert.equal(engine.dragonToHuman(oldOutput), '康神开播了。');
+  const oldLife = '目前能确认的是，所述情况为我是在社交互动中更倾向通过独处恢复精力的人。'
+    + '目前没有证据表明你的星盘被重置或打卡照片已被从相册整批移除。'
+    + '本轮打卡与互动结果已分别建档，其他反馈继续追加。';
+  assert.equal(engine.dragonToHuman(oldLife), '我是i人。');
 });
 
 test('新增热梗的全表冲突检查、边界守卫和重叠匹配', () => {

@@ -8,7 +8,7 @@
 })(typeof window === 'object' ? window : globalThis, function (lexicon, memeEngine) {
   'use strict';
 
-  const { quotedSpans } = lexicon;
+  const { quotedSpans, literalSpans } = lexicon;
   const { findMemes, domainsByTerm } = memeEngine;
 
   const domains = {
@@ -26,7 +26,7 @@
     },
     work_attendance: {
       label: '工作出勤', priority: 11,
-      patterns: [/上班|这班上得|上工|下班|打卡|请假|摸鱼|加班|迟到|考勤|排班|老板|改需求|开会|周报|汇报|晨会|会议|打工|同事/gu, /\bPPT\b|(?:提|接|改|提了|确认)需求/giu],
+      patterns: [/上班|这班上得|上工|下班|(?:考勤|上下班|公司)打卡|请假|摸鱼|加班|迟到|考勤|排班|老板|改需求|开会|周报|汇报|晨会|会议|打工|同事/gu, /\bPPT\b|(?:提|接|改|提了|确认)需求/giu],
       keywords: '需求 公司 老板 工位 项目 同事 办公室',
       entities: 'PPT 周报 晨会 会议 考勤 排班 工位 老板 同事 加班 请假 上班 下班 需求 汇报 打卡 班味 工资 薪资 绩效 工牌 转正 裁员',
     },
@@ -91,10 +91,22 @@
       entities: '表情包 梗图 热梗 段子 热评 网友 流行语',
     },
     bilibili_acg: {
-      label: 'B站弹幕与二创', priority: 12,
+      label: 'B站视频与二创', priority: 12,
       patterns: [/哔哩哔哩|bilibili|B\s*站|小破站|弹幕|番剧|鬼畜|投币|三连|字幕组|二次创作/giu, /追番|补番|看新番|动画二创|站内硬币|阿婆主|UP\s*主/giu],
-      keywords: '投稿 自制 追更 二创 番剧 动态 评论区 视频作者',
+      keywords: '投稿 自制 追更 二创 番剧 视频作者 视频投稿',
       entities: 'B站 哔哩哔哩 弹幕 番剧 UP主 阿婆主 三连 硬币 鬼畜 二创 投稿 收藏夹 字幕组 进度条',
+    },
+    livestream_drama: {
+      label: '直播与查房', priority: 13,
+      patterns: [/直播间|直播录屏|直播切片|直播推流|直播回放|弹幕起哄|开播提醒|开播通知|开播谣言|蹲开播|看直播|^(?:直播|切片)$/gu, /主播|(?<!(?:电视|电视剧|新剧|短剧|综艺|动画|新番|广播)[^，。！？\s]{0,12})[开停]播(?!出)|直播[^，。！？\s]{0,8}切片|(?:刷到|剪了|看个|看了|发了)(?:一段|一个)?切片/gu],
+      keywords: '开播提醒 关注列表 直播预告 主播主页 查房切片 断流 下播 连麦 蹲直播 直播源 切片号 粉丝牌',
+      entities: '康康 ZmjjKK 康神 主播 直播间 直播切片 直播录屏 直播回放',
+    },
+    truth_probe: {
+      label: '核验与吃瓜博弈', priority: 9,
+      patterns: [/原帖|爆料|当事人.{0,6}(?:回应|发声|澄清)|交叉核验|核验(?:真伪|来源|底牌|证据)|证据链|求锤|^瓜$|(?:来|有)(?:个|新|大)?瓜(?=[\s，。！？、；,.!?]|$)|蹲(?:个|后续)?瓜|(?:这|那)(?:个)?瓜(?:保真|有后续|的来源)/gu],
+      keywords: '消息来源 原始证据 旁证 底牌 澄清帖 爆料帖 非官方爆料 真假待定 断章取义 多方说法 发言边界',
+      entities: '原帖 底牌 爆料 当事人 证据链 聊天截图 旁证 消息源 事件线索 原始记录',
     },
     ai_circle: {
       label: 'AI 圈与大模型', priority: 13,
@@ -114,11 +126,17 @@
       keywords: '投资 涨跌 亏损 收益 股东 分红 资金 交易所',
       entities: '大A 股市 股票 基金 大盘 A股 交易日 股价 净值 仓位 收益 ETF 投资 账户',
     },
+    mindset_chill: {
+      label: '心态反内耗与松弛', priority: 6,
+      patterns: [/反内耗|自我和解|自我接纳|放过自己|心态放平|缓口气|减少精神消耗|暂时卸下压力/gu],
+      keywords: '情绪松弛 自我关怀 心理负荷 自我安抚 自我苛责 反复自责 心态调整 精神消耗 心理减压',
+      entities: '情绪 心态 压力 精力 日常节奏 心理负担',
+    },
     life_vibe: {
-      label: '生活方式与社交', priority: 5,
-      patterns: [/特种兵(?:式)?旅游|网红打卡|(?:星座|塔罗|星盘)运势|查星盘|水逆|玄学|吃瓜|塌房|社死|(?:测|做).{0,6}人格测试/gu, /\b(?:city\s?walk|MBTI)\b|转发锦鲤|接好运/giu],
-      keywords: '运势 打卡 饭圈 社交 松弛感 旅行搭子 生活方式',
-      entities: '星盘 星座 塔罗 水逆 运势 特种兵旅游 锦鲤 社交 打卡路线 吃瓜 MBTI Citywalk',
+      label: '运势打卡与社交日常', priority: 5,
+      patterns: [/特种兵(?:式)?旅游|网红打卡|地标打卡|景点打卡|(?:去|来|逛|到)[^，。！？\s]{0,8}打卡|^打卡$|(?:星座|塔罗|星盘)运势|查星盘|玄学|社交尴尬|(?:测|做).{0,6}人格测试/gu, /\b(?:city\s?walk|MBTI)\b|转发锦鲤|接好运/giu],
+      keywords: '运势 打卡 社交 旅行搭子 生活方式 口碑 到访 日常体验',
+      entities: '星盘 星座 塔罗 运势 特种兵旅游 社交 打卡路线 MBTI Citywalk',
     },
     generic: { label: '中性通用', priority: 0, patterns: [], keywords: '', entities: '' },
   };
@@ -164,12 +182,12 @@
       洗洁精 垃圾袋 扔垃圾 换灯泡 停电 停水 换滤芯 电表 水表 家装 装修 搬家 冰箱 洗手间 卫生间 浴室 水槽 洗手盆 猫粮 狗粮 逗猫棒 猫窝 猫爬架 狗窝 牵引绳
       宠物医院 兽医 驱虫 掉毛 遛狗 铲屎官 流浪猫 宠物疫苗 猫条 狗罐头 宠物寄养 宠物绝育 喂食器`,
     internet_meme: `热梗 流行语 网络用语 谐音梗 网络梗 文字梗 造梗 玩梗 烂梗 老梗 梗图 表情包 表情梗 网络流行语 梗文化 网络迷因 冷笑话 热评 高赞 神评论 段子 截图转发 评论区围观
-      网友玩梗 一句话爆梗 网友整活 演都不演 贴脸玩梗 剧情反转 评论失控 刷新首页 无图言吊 群聊名场面 戏精 内娱热搜 热门话题 一秒切换 文字游戏 平替 破次元 发癫 发癫文学
-      小网梗 热门句式 转发锦鲤 神展开 原地起飞 连夜删帖 全网围观 路人围观 梗百科 黑话 流行词 复制粘贴梗 网络考古 互联网记忆 热聊 前排吃瓜 抖机灵 同款表情 斗图 金句
+      网友玩梗 一句话爆梗 网友整活 演都不演 贴脸玩梗 评论失控 刷新首页 无图言吊 群聊名场面 戏精 内娱热搜 热门话题 一秒切换 文字游戏 平替 破次元 发癫 发癫文学
+      小网梗 热门句式 神展开 原地起飞 连夜删帖 全网围观 路人围观 梗百科 黑话 流行词 复制粘贴梗 网络考古 互联网记忆 热聊 抖机灵 同款表情 斗图 金句
       网感`,
-    bilibili_acg: `哔哩哔哩 bilibili B站 小破站 B友 投稿 稿件 站内信 弹幕 发弹幕 弹幕区 投币 点赞收藏 收藏夹 创作激励 创作中心 站内硬币 粉丝牌 粉丝数 一键关注 充电计划
-      播放量 播放列表 番剧 追番 追更 动画片 新番 国创 国漫 国风二创 同人二创 MAD AMV MMD 鬼畜 调音 鬼畜区 二创区 番剧区 生活区 音乐区 动态区 舰长 提督
-      总督 直播切片 切片号 字幕组 内嵌字幕 双语字幕 弹幕池 弹幕墙 首发投稿 进度条 时间戳 番剧索引 合集 放送 周更 月更 季番 新番表 动漫连载 考古视频 评论置顶`,
+    bilibili_acg: `哔哩哔哩 bilibili B站 小破站 B友 投稿 稿件 站内信 弹幕 发弹幕 弹幕区 投币 点赞收藏 收藏夹 创作激励 创作中心 站内硬币 粉丝数 充电计划
+      播放量 播放列表 番剧 追番 追更 动画片 新番 国创 国漫 国风二创 同人二创 MAD AMV MMD 鬼畜 调音 鬼畜区 二创区 番剧区 生活区 音乐区 动态区
+      字幕组 内嵌字幕 双语字幕 弹幕池 弹幕墙 首发投稿 进度条 时间戳 番剧索引 合集 放送 周更 月更 季番 新番表 动漫连载 考古视频 评论置顶`,
     ai_circle: `大语言模型 多模态模型 文本模型 扩散模型 基础模型 开源模型 闭源模型 推理模型 智能体 代理框架 训练集 测试集 验证集 训练语料 微调 指令微调 全量微调 模型量化
       权重文件 权重缓存 上下文窗口 上下文长度 上下文工程 系统提示 系统提示词 提示工程 嵌入模型 向量检索 检索增强 检索库 知识库 工具调用 工作流 模型路由 模型网关
       本地推理 云端推理 生成模型 模型架构 采样温度 推理延迟 批量推理 模型服务 推理吞吐 生成速率 显卡 显存 多卡 并行推理 计算集群 模型部署 能力评测 偏好对齐 对齐训练
@@ -183,8 +201,7 @@
       可转债 交易费用 交易佣金`,
     life_vibe: `星座 星盘 塔罗 塔罗牌 命盘 生辰八字 算命 占卜 玄学 祈福 祈愿 抽签 上上签 求签 改运 转运 守护石 水晶手串 幸运色 幸运数字 幸运物 日运 周运 好运 霉运 本命年
       好运符 人格测试 性格测试 内向 外向 冒险家型 讨论型人格 情感型人格 社交群聊 社交局 拼桌局 桌游局 朋友局 熟人局 陌生人局 仪式感 醒脑散步 逛公园 徒步打卡 打卡路线
-      盖章打卡 地标打卡 演唱会打卡 网红店 拍照出片 日常分享 饭圈 粉圈 后援会 粉丝群 黑粉 路透 偷拍路透 社交尴尬 围观群众 围观帖 澄清帖 爆料帖 非官方爆料 话题人物
-      热搜话题 情绪波动`,
+      盖章打卡 地标打卡 演唱会打卡 网红店 拍照出片 日常分享 饭圈 粉圈 后援会 粉丝群 社交尴尬 线下见面 分享日常 朋友聚会`,
   };
   for (const [id, info] of Object.entries(domains)) {
     const words = [...new Set([info.keywords, everydayTerms[id], info.entities].filter(Boolean).join(' ').split(/\s+/u))];
@@ -249,7 +266,9 @@
     let cursor = 0;
     let result = '';
     for (const { start, end } of spans) {
-      result += input.slice(cursor, start) + ' '.repeat(end - start);
+      if (end <= cursor) continue;
+      const visibleStart = Math.max(cursor, start);
+      result += input.slice(cursor, visibleStart) + ' '.repeat(end - visibleStart);
       cursor = end;
     }
     return result + input.slice(cursor);
@@ -291,7 +310,7 @@
     }
     const domainMeme = ({ term }) => {
       if (term === '硬控' && /游戏|排位|对局|开黑|副本|卡池|保底/u.test(input)) return 'gaming_esports';
-      if (term === '不烧心' && /这班上得|上班|下班|上工|打工|加班|职场/u.test(input)) return 'work_attendance';
+      if (['不烧心', '摆烂', '躺平'].includes(term) && /这班上得|上班|下班|上工|打工|加班|职场/u.test(input)) return 'work_attendance';
       return domainsByTerm.get(term);
     };
     const candidates = Object.entries(domains).filter(([id]) => id !== 'generic')
@@ -387,7 +406,8 @@
     const memeSpans = findMemes(visible);
     const memes = memeSpans.map(({ start, end, ...hit }) => hit);
     const memeTerms = [...new Set(memes.map(({ raw }) => raw))];
-    const { winner, confidence } = topic(visible, memes);
+    const literals = literalSpans(surface).sort((a, b) => a.start - b.start);
+    const { winner, confidence } = topic(hideSpans(surface, literals).trim(), memes);
     const times = [...visible.matchAll(timePattern)];
     const timeExpr = times[0]?.[0] ?? '';
     const speechAct = speech(hideQuotes(input), timeExpr);
