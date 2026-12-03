@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F5F6FB">
+  <title>Astra 龙语翻译器</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="js/assets-data.js"></script>
+  <script defer src="js/presets.js"></script>
+  <script defer src="js/dragon-analyze.js"></script>
+  <script defer src="js/dragon-lexicon.js"></script>
+  <script defer src="js/dragon-domains.js"></script>
+  <script defer src="js/dragon-compose.js"></script>
+  <script defer src="js/dragon-engine.js"></script>
+  <script defer src="js/dragon-auditor.js"></script>
+  <script defer src="js/share-card.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-row">
+      <a class="brand" href="#top"><span class="brand-icon" aria-hidden="true">✦</span>Astra 龙语翻译器</a>
+      <button class="button subtle" id="history-open" type="button">历史记录</button>
+    </div>
+  </header>
+
+  <main class="shell" id="top">
+    <section class="hero" aria-labelledby="page-title">
+      <div class="hero-copy">
+        <h1 id="page-title">龙语翻译器<span aria-hidden="true">✧</span></h1>
+        <p>把大白话变成满级龙语，把绕弯话还原成一句人话。</p>
+      </div>
+      <div class="hero-art">
+        <img id="hero-image" alt="Astra 龙角色立绘">
+      </div>
+    </section>
+
+    <div class="mode-bar" role="group" aria-label="工作模式">
+      <button type="button" data-mode="dragon" aria-pressed="true">人话 → 龙语</button>
+      <button type="button" data-mode="human" aria-pressed="false">龙语 → 人话</button>
+      <button type="button" data-mode="audit" aria-pressed="false">含龙量体检</button>
+    </div>
+
+    <section class="workspace" aria-label="龙语工作台">
+      <div class="panel input-panel">
+        <div class="panel-head">
+          <h2><label for="source" id="source-title">人类原文</label></h2>
+          <span id="character-count" class="secondary">0 字</span>
+        </div>
+        <textarea id="source" maxlength="12000" placeholder="把想要龙化的话放在这里……"></textarea>
+        <div class="preset-row" id="presets" aria-label="预设示例"></div>
+
+        <div class="settings" id="settings">
+          <fieldset class="density">
+            <legend>浓度</legend>
+            <div class="density-options">
+              <label><input type="radio" name="density" value="1"><span>微醺叠甲</span></label>
+              <label><input type="radio" name="density" value="2" checked><span>标准 Astra</span></label>
+              <label><input type="radio" name="density" value="3"><span>终极免责官腔</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>龙语配方</legend>
+            <div id="switches" class="switch-grid"></div>
+            <label class="gate-option">
+              <input type="checkbox" id="smart-gate" checked aria-describedby="gate-help">
+              智能语境门控
+            </label>
+            <p id="gate-help" class="secondary">开启时自动跳过不合语境的安慰和估时。关闭后，所有勾选的配方都会加入译文。</p>
+          </fieldset>
+        </div>
+
+        <div class="actions">
+          <button type="button" class="button primary" id="run">生成龙语</button>
+          <button type="button" class="button subtle" id="variant" disabled>换个说法</button>
+          <button type="button" class="button quiet" id="clear">清空</button>
+        </div>
+      </div>
+
+      <div class="panel result-panel">
+        <div class="panel-head">
+          <h2 id="result-title">龙语译文</h2>
+          <div class="view-tabs" role="group" aria-label="结果显示方式">
+            <button type="button" data-view="plain" aria-pressed="true">纯文本</button>
+            <button type="button" data-view="highlight" aria-pressed="false">高亮</button>
+          </div>
+        </div>
+        <div class="progress-bubble" id="progress-bubble" role="status" hidden>
+          <strong>Codex 进度播报</strong>
+          <span id="progress-text"></span>
+        </div>
+        <div class="result empty" id="result" tabindex="0">翻译和体检结果会显示在这里。</div>
+        <div class="result-meta" aria-live="polite">
+          <p id="analysis-meta" hidden></p>
+          <p id="skipped-meta" hidden></p>
+        </div>
+        <div class="status-bubble" role="status">
+          <img id="status-image" width="36" height="36" alt="">
+          <span id="status">等待输入原文</span>
+        </div>
+        <div class="actions">
+          <button type="button" class="button subtle" id="copy" disabled>复制文本</button>
+          <button type="button" class="button subtle" id="send-detox" disabled>送去反向解毒</button>
+          <button type="button" class="button subtle" id="share-open" disabled>生成分享图</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel audit-panel" aria-labelledby="audit-title">
+      <div class="audit-summary">
+        <h2 id="audit-title">含龙量体检仪</h2>
+        <div class="score-line"><strong id="score">—</strong><span>/ 100</span></div>
+        <meter id="score-meter" min="0" max="100" value="0" aria-label="含龙量"></meter>
+        <p id="rating">等待体检</p>
+        <p id="length-stats" hidden></p>
+      </div>
+      <div class="audit-details">
+        <ul class="dimension-list" id="dimensions"></ul>
+        <details>
+          <summary>补充诊断 <span>· 不计分</span></summary>
+          <ul class="diagnostic-list" id="diagnostics"></ul>
+        </details>
+      </div>
+    </section>
+
+    <footer>全文在本机处理 <span aria-hidden="true">·</span> 支持离线使用 <span aria-hidden="true">·</span> Astra 立绘二创画师：ZipZipPipe（bilibili）</footer>
+  </main>
+
+  <dialog id="history-dialog" aria-labelledby="history-title">
+    <form method="dialog" class="dialog-head">
+      <h2 id="history-title">历史记录</h2>
+      <button class="button quiet" aria-label="关闭历史记录">关闭</button>
+    </form>
+    <p class="secondary" id="history-note">最多保留最近 20 条结果。</p>
+    <ul class="history-list" id="history-list"></ul>
+  </dialog>
+
+  <dialog id="share-dialog" aria-labelledby="share-title">
+    <form method="dialog" class="dialog-head">
+      <h2 id="share-title">PNG 分享图</h2>
+      <button class="button quiet" aria-label="关闭分享图">关闭</button>
+    </form>
+    <div class="view-tabs share-tabs" role="group" aria-label="分享图样式">
+      <button type="button" data-share="hero" aria-pressed="true">含立绘精致版</button>
+      <button type="button" data-share="chibi" aria-pressed="false">Q 版紧凑版</button>
+    </div>
+    <div class="share-preview" id="share-preview"></div>
+    <div class="actions share-actions">
+      <button type="button" class="button primary" id="download" disabled>下载 PNG</button>
+      <span id="share-status" role="status"></span>
+    </div>
+  </dialog>
+</body>
+</html>
